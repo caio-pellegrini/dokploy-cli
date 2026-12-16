@@ -173,7 +173,7 @@ export async function apiGet(
 ) {
 	const client = createClient();
 	const query = params
-		? `?input=${encodeURIComponent(JSON.stringify(params))}`
+		? `?input=${encodeURIComponent(JSON.stringify({ json: params }))}`
 		: "";
 	const response = await withSpinner(activityLabel(endpoint), () =>
 		client.get(`/trpc/${endpoint}${query}`),

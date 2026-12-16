@@ -139,3 +139,38 @@ describe("getApiErrorMessage", () => {
 		);
 	});
 });
+
+describe("apiGet", () => {
+	const originalEnv = { ...process.env };
+
+	afterEach(() => {
+		process.env = { ...originalEnv };
+		vi.restoreAllMocks();
+		vi.resetModules();
+	});
+
+	it("wraps GET params in the tRPC { json } input envelope (Dokploy/cli#46)", async () => {
+		process.env.DOKPLOY_URL = "https://test.dokploy.com";
+		process.env.DOKPLOY_API_KEY = "test-key-123";
+		const urls: string[] = [];
+		vi.resetModules();
+		vi.doMock("axios", () => ({
+			default: {
+				create: () => ({
+					get: async (url: string) => {
+						urls.push(url);
+						return { data: { result: { data: { json: { ok: true } } } } };
+					},
+				}),
+			},
+		}));
+		const { apiGet } = await import("../src/client.js");
+
+		expect(await apiGet("compose.one", { composeId: "abc" })).toEqual({
+			ok: true,
+		});
+		const input = new URL(`https://x${urls[0]}`).searchParams.get("input");
+		expect(urls[0].startsWith("/trpc/compose.one?input=")).toBe(true);
+		expect(JSON.parse(input ?? "")).toEqual({ json: { composeId: "abc" } });
+	});
+});
