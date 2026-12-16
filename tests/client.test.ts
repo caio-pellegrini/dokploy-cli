@@ -1,59 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-describe("readAuthConfig", () => {
-	const originalEnv = { ...process.env };
-
-	beforeEach(() => {
-		delete process.env.DOKPLOY_URL;
-		delete process.env.DOKPLOY_API_KEY;
-		delete process.env.DOKPLOY_AUTH_TOKEN;
-	});
-
-	afterEach(() => {
-		process.env = { ...originalEnv };
-		vi.restoreAllMocks();
-	});
-
-	it("should read from DOKPLOY_API_KEY env var", async () => {
-		process.env.DOKPLOY_URL = "https://test.dokploy.com";
-		process.env.DOKPLOY_API_KEY = "test-key-123";
-
-		const { readAuthConfig } = await import("../src/client.js");
-		const config = readAuthConfig();
-
-		expect(config.url).toBe("https://test.dokploy.com");
-		expect(config.token).toBe("test-key-123");
-	});
-
-	it("should read from DOKPLOY_AUTH_TOKEN env var as fallback", async () => {
-		process.env.DOKPLOY_URL = "https://test.dokploy.com";
-		process.env.DOKPLOY_AUTH_TOKEN = "auth-token-456";
-
-		const { readAuthConfig } = await import("../src/client.js");
-		const config = readAuthConfig();
-
-		expect(config.url).toBe("https://test.dokploy.com");
-		expect(config.token).toBe("auth-token-456");
-	});
-
-	it("should prefer DOKPLOY_API_KEY over DOKPLOY_AUTH_TOKEN", async () => {
-		process.env.DOKPLOY_URL = "https://test.dokploy.com";
-		process.env.DOKPLOY_API_KEY = "api-key";
-		process.env.DOKPLOY_AUTH_TOKEN = "auth-token";
-
-		const { readAuthConfig } = await import("../src/client.js");
-		const config = readAuthConfig();
-
-		expect(config.token).toBe("api-key");
-	});
-});
-
-describe("saveAuthConfig", () => {
-	it("should write config with correct structure", async () => {
-		const { saveAuthConfig } = await import("../src/client.js");
-		expect(typeof saveAuthConfig).toBe("function");
-	});
-});
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 describe("getApiErrorMessage", () => {
 	const makeAxiosError = async (data: unknown) => {
@@ -141,19 +86,20 @@ describe("getApiErrorMessage", () => {
 });
 
 describe("apiGet", () => {
-	const originalEnv = { ...process.env };
-
 	afterEach(() => {
-		process.env = { ...originalEnv };
 		vi.restoreAllMocks();
 		vi.resetModules();
 	});
 
 	it("wraps GET params in the tRPC { json } input envelope (Dokploy/cli#46)", async () => {
-		process.env.DOKPLOY_URL = "https://test.dokploy.com";
-		process.env.DOKPLOY_API_KEY = "test-key-123";
 		const urls: string[] = [];
 		vi.resetModules();
+		vi.doMock("../src/auth-config.js", () => ({
+			readAuthConfig: async () => ({
+				url: "https://test.example.test",
+				token: "test-key-123",
+			}),
+		}));
 		vi.doMock("axios", () => ({
 			default: {
 				create: () => ({

@@ -34,6 +34,21 @@ DOKPLOY_API_KEY="YOUR_API_KEY"
 
 The CLI loads it automatically. Shell environment variables take priority over the `.env` file.
 
+## Perfis
+
+No macOS, cadastre as chaves como senhas genéricas no Acesso às Chaves para seu usuário. Use um serviço por instância. O comando `auth` valida a chave no servidor antes de salvar.
+
+```bash
+dokploy --profile equipe-a auth --url https://painel-a.example.com --keychain-service dokploy-equipe-a
+dokploy --profile equipe-b auth --url https://painel-b.example.com --keychain-service dokploy-equipe-b
+dokploy auth --list
+dokploy --profile equipe-b project all
+```
+
+A ordem de seleção é `--profile` → `DOKPLOY_PROFILE` → par `DOKPLOY_URL` e `DOKPLOY_API_KEY` (ou `DOKPLOY_AUTH_TOKEN`) → perfil padrão → configuração antiga. Um perfil escolhido por nome ignora URL e chave do ambiente com aviso no stderr. Se o nome não existir, o comando encerra e mostra os perfis disponíveis.
+
+Use `--set-default` ao salvar se quiser escolher um padrão. Sem nome, `auth` salva no perfil `default` e o seleciona como padrão se ainda não houver um. O `config.json` antigo continua disponível como `default` e só migra ao salvar com `auth`. A listagem mostra nomes, URLs e fontes das chaves.
+
 ## Usage
 
 ```bash

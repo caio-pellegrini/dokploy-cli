@@ -2,7 +2,8 @@
 
 import { readFileSync } from "node:fs";
 import { program } from "commander";
-import { peekServerUrl } from "./client.js";
+import { peekServerUrl } from "./auth-config.js";
+import { setCommandProfile } from "./client.js";
 import { registerAuthCommand } from "./commands/auth.js";
 import { registerGeneratedCommands } from "./generated/commands.js";
 import { printError } from "./ui/errors.js";
@@ -23,11 +24,13 @@ program
 	.name(pkg.name)
 	.version(pkg.version)
 	.description(pkg.description)
+	.option("--profile <name>", "Select a saved Dokploy profile")
 	.action(() => {
 		program.help();
 	});
 
 program.configureHelp({
+	showGlobalOptions: true,
 	styleTitle: (str) => color.strong(str),
 	styleCommandText: (str) => color.accent(str),
 	styleSubcommandText: (str) => color.accent(str),
@@ -41,7 +44,7 @@ program.configureOutput({
 
 program.addHelpText("before", () => {
 	if (!isInteractive()) return "";
-	const server = peekServerUrl();
+	const server = peekServerUrl(program.opts().profile);
 	const status = server
 		? `${color.success(symbols.dot)} ${color.muted("Connected to")} ${server}`
 		: `${color.muted(symbols.dot)} ${color.muted("Not connected. Run: dokploy auth --url <server-url> --token <api-key>")}`;
@@ -49,6 +52,7 @@ program.addHelpText("before", () => {
 });
 
 program.hook("preAction", (_thisCommand, actionCommand) => {
+	setCommandProfile(program.opts().profile);
 	setQuiet(Boolean(actionCommand.opts().json));
 });
 

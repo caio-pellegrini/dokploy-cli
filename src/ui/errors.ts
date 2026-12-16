@@ -176,25 +176,37 @@ export function describeError(err: unknown): FriendlyError {
 	return { title: message, details: [], hints: [] };
 }
 
-export function printFriendlyError(error: FriendlyError): void {
+export function printFriendlyError(
+	error: FriendlyError,
+	write: (message: string) => void = console.error,
+): void {
 	const status = error.status ? ` ${color.muted(`(${error.status})`)}` : "";
 	const lines = [
 		`${color.danger(symbols.error)} ${color.strong(error.title)}${status}`,
 		...error.details.map((d) => `  ${d}`),
 		...error.hints.map((h) => `  ${color.muted(`${symbols.pointer} ${h}`)}`),
 	];
-	console.error(lines.join("\n"));
+	write(lines.join("\n"));
 }
 
 // Outside a terminal, print exactly what the CLI always printed.
 export function printError(err: unknown): void {
+	const token = isAxiosError(err)
+		? err.config?.headers?.["x-api-key"]
+		: undefined;
+	const write = (message: string) =>
+		console.error(
+			typeof token === "string" && token
+				? message.replaceAll(token, "[redacted]")
+				: message,
+		);
 	if (!canAnimate()) {
 		const message = err instanceof Error ? err.message : String(err);
-		console.error(chalk.red(message));
+		write(chalk.red(message));
 		return;
 	}
-	if (presentError(getCurrentEndpoint(), err, (line) => console.error(line))) {
+	if (presentError(getCurrentEndpoint(), err, write)) {
 		return;
 	}
-	printFriendlyError(describeError(err));
+	printFriendlyError(describeError(err), write);
 }

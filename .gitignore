@@ -7,6 +7,7 @@
 /node_modules
 oclif.manifest.json
 /config.json
+/config.json.lock/
 
 
 yarn.lock
