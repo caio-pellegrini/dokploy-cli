@@ -1,10 +1,12 @@
 import { execFile } from "node:child_process";
 import * as fs from "node:fs";
-import { platform, userInfo } from "node:os";
+import { homedir, platform, userInfo } from "node:os";
 import * as path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const configPath = fileURLToPath(new URL("../config.json", import.meta.url));
+const legacyConfigPath = fileURLToPath(
+	new URL("../config.json", import.meta.url),
+);
 const legacyProfile = "default";
 
 export interface AuthConfig {
@@ -78,8 +80,9 @@ function isProfileMap(value: unknown): value is Record<string, Profile> {
 	return isRecord(value) && Object.values(value).every(isProfile);
 }
 
-function readProfiles(): ProfilesConfig {
-	const content = readOptionalFile(configPath);
+function readProfiles(configPath = getConfigPath()): ProfilesConfig {
+	const content =
+		readOptionalFile(configPath) ?? readOptionalFile(legacyConfigPath);
 	if (content === undefined) return { profiles: {} };
 
 	let stored: unknown;
@@ -206,7 +209,13 @@ export function peekServerUrl(profile?: string): string | null {
 }
 
 export function getConfigPath(): string {
-	return configPath;
+	const { DOKPLOY_CONFIG, XDG_CONFIG_HOME } = process.env;
+	if (DOKPLOY_CONFIG) return path.resolve(DOKPLOY_CONFIG);
+	return path.resolve(
+		XDG_CONFIG_HOME || path.join(homedir(), ".config"),
+		"dokploy",
+		"config.json",
+	);
 }
 
 export function listProfiles() {
@@ -231,7 +240,9 @@ export function saveAuthConfig(
 	setDefault = false,
 ): void {
 	const name = profile ?? legacyProfile;
+	const configPath = getConfigPath();
 	const lock = `${configPath}.lock`;
+	fs.mkdirSync(path.dirname(configPath), { recursive: true, mode: 0o700 });
 	try {
 		fs.mkdirSync(lock, { mode: 0o700 });
 	} catch (error) {
@@ -242,7 +253,7 @@ export function saveAuthConfig(
 	}
 
 	try {
-		const stored = readProfiles();
+		const stored = readProfiles(configPath);
 		const defaultProfile =
 			setDefault ||
 			(profile === undefined && stored.defaultProfile === undefined)

@@ -93,6 +93,7 @@ export function registerAuthCommand(program: Command) {
 
 				if (!pretty) {
 					console.log(chalk.green("Authenticated successfully."));
+					console.log(`  Saved to     ${getConfigPath()}`);
 					return;
 				}
 				const who = describeUser(response.data);

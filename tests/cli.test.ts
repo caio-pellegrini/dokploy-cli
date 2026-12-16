@@ -99,11 +99,17 @@ describe("CLI profiles", () => {
 	const techUrl = "https://tech.example.test";
 	const workUrl = "https://work.example.test";
 	let dir: string;
+	let configEnv: NodeJS.ProcessEnv;
 	let configPath: string;
+	let legacyConfigPath: string;
 
 	beforeEach(() => {
 		dir = fs.mkdtempSync(path.join(tmpdir(), "dokploy-profiles-"));
-		configPath = path.join(dir, "config.json");
+		const home = path.join(dir, "home");
+		const xdg = path.join(dir, "xdg");
+		configEnv = { HOME: home, USERPROFILE: home, XDG_CONFIG_HOME: xdg };
+		configPath = path.join(xdg, "dokploy", "config.json");
+		legacyConfigPath = path.join(dir, "config.json");
 		fs.cpSync(path.dirname(CLI), path.join(dir, "dist"), { recursive: true });
 		fs.copyFileSync(
 			path.join(ROOT, "package.json"),
@@ -157,25 +163,31 @@ syncBuiltinESMExports();
 				path.join(dir, "dist", "index.js"),
 				...args,
 			],
-			{ cwd: dir, encoding: "utf8", env: { NO_COLOR: "1" }, timeout: 5000 },
+			{
+				cwd: dir,
+				encoding: "utf8",
+				env: { ...configEnv, NO_COLOR: "1" },
+				timeout: 5000,
+			},
 		);
 	}
 
 	it("keeps legacy config untouched when reading or listing it", () => {
 		const original = JSON.stringify(legacy);
-		fs.writeFileSync(configPath, original);
+		fs.writeFileSync(legacyConfigPath, original);
 		const fetch = runIsolated("project", "all", "--json");
 		expect(fetch.status, fetch.stderr).toBe(0);
 		expect(JSON.parse(fetch.stdout).baseURL).toBe(`${legacy.url}/api`);
 		const list = runIsolated("auth", "--list");
 		expect(list.status, list.stderr).toBe(0);
 		expect(list.stdout.trim()).toBe(`default\t${legacy.url}\ttext\t(default)`);
-		expect(fs.readFileSync(configPath, "utf8")).toBe(original);
+		expect(fs.readFileSync(legacyConfigPath, "utf8")).toBe(original);
+		expect(fs.existsSync(configPath)).toBe(false);
 	});
 
-	it("migrates on auth, sets a default, and writes the config with mode 0600", () => {
-		fs.writeFileSync(configPath, JSON.stringify(legacy));
-		if (process.platform !== "win32") fs.chmodSync(configPath, 0o644);
+	it("migrates on auth, sets a default, and keeps the legacy file unchanged", () => {
+		const original = JSON.stringify(legacy);
+		fs.writeFileSync(legacyConfigPath, original);
 		const auth = runIsolated(
 			"auth",
 			"--profile",
@@ -187,9 +199,7 @@ syncBuiltinESMExports();
 			"--set-default",
 		);
 		expect(auth.status, auth.stderr).toBe(0);
-		if (process.platform !== "win32") {
-			expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
-		}
+		expect(fs.readFileSync(legacyConfigPath, "utf8")).toBe(original);
 		expect(JSON.parse(fs.readFileSync(configPath, "utf8"))).toEqual({
 			defaultProfile: "work",
 			profiles: {
@@ -197,9 +207,15 @@ syncBuiltinESMExports();
 				work: { url: workUrl, token: "work-secret" },
 			},
 		});
+		const fetch = runIsolated("project", "all", "--json");
+		expect(fetch.status, fetch.stderr).toBe(0);
+		expect(JSON.parse(fetch.stdout).baseURL).toBe(`${workUrl}/api`);
 	});
 
-	it("replaces a stored token with a Keychain reference and keeps the existing default", () => {
+	it("updates an existing config without changing its default or neighboring files", () => {
+		fs.mkdirSync(path.dirname(configPath), { recursive: true });
+		const wrapperFile = path.join(path.dirname(configPath), "wrapper.url");
+		fs.writeFileSync(wrapperFile, `${techUrl}\n`);
 		fs.writeFileSync(
 			configPath,
 			JSON.stringify({
@@ -210,6 +226,7 @@ syncBuiltinESMExports();
 				},
 			}),
 		);
+		if (process.platform !== "win32") fs.chmodSync(configPath, 0o644);
 		const auth = runIsolated(
 			"--profile",
 			"tech",
@@ -220,6 +237,10 @@ syncBuiltinESMExports();
 			"dokploy-tech",
 		);
 		expect(auth.status, auth.stderr).toBe(0);
+		expect(fs.readFileSync(wrapperFile, "utf8")).toBe(`${techUrl}\n`);
+		if (process.platform !== "win32") {
+			expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+		}
 		const config = fs.readFileSync(configPath, "utf8");
 		expect(JSON.parse(config)).toEqual({
 			defaultProfile: "default",
@@ -238,6 +259,7 @@ syncBuiltinESMExports();
 	});
 
 	it("uses the global profile in generated commands without including it in API parameters", () => {
+		fs.mkdirSync(path.dirname(configPath), { recursive: true });
 		fs.writeFileSync(
 			configPath,
 			JSON.stringify({
@@ -282,7 +304,15 @@ syncBuiltinESMExports();
 		expect(missing.stdout).toBe("");
 	});
 
-	it("preserves unqualified auth and creates a new config with mode 0600", () => {
+	it.each([
+		["DOKPLOY_CONFIG", "custom/profiles.json"],
+		["XDG_CONFIG_HOME", "xdg/dokploy/config.json"],
+		["HOME", "home/.config/dokploy/config.json"],
+	])("uses %s for a fresh config with private permissions", (source, file) => {
+		const target = path.join(dir, file);
+		if (source === "DOKPLOY_CONFIG") configEnv.DOKPLOY_CONFIG = target;
+		if (source === "HOME") delete configEnv.XDG_CONFIG_HOME;
+
 		const auth = runIsolated(
 			"auth",
 			"--url",
@@ -291,13 +321,18 @@ syncBuiltinESMExports();
 			"work-secret",
 		);
 		expect(auth.status, auth.stderr).toBe(0);
+		expect(auth.stdout).toContain(`Saved to     ${target}`);
 		if (process.platform !== "win32") {
-			expect(fs.statSync(configPath).mode & 0o777).toBe(0o600);
+			expect(fs.statSync(path.dirname(target)).mode & 0o777).toBe(0o700);
+			expect(fs.statSync(target).mode & 0o777).toBe(0o600);
 		}
-		expect(JSON.parse(fs.readFileSync(configPath, "utf8"))).toEqual({
+		expect(JSON.parse(fs.readFileSync(target, "utf8"))).toEqual({
 			defaultProfile: "default",
 			profiles: { default: { url: workUrl, token: "work-secret" } },
 		});
+		const list = runIsolated("auth", "--list");
+		expect(list.status, list.stderr).toBe(0);
+		expect(list.stdout.trim()).toBe(`default\t${workUrl}\ttext\t(default)`);
 	});
 
 	it("requires an explicit selection when a new named profile has no default", () => {

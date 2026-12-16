@@ -45,9 +45,17 @@ dokploy auth --list
 dokploy --profile equipe-b project all
 ```
 
-A ordem de seleção é `--profile` → `DOKPLOY_PROFILE` → par `DOKPLOY_URL` e `DOKPLOY_API_KEY` (ou `DOKPLOY_AUTH_TOKEN`) → perfil padrão → configuração antiga. Um perfil escolhido por nome ignora URL e chave do ambiente com aviso no stderr. Se o nome não existir, o comando encerra e mostra os perfis disponíveis.
+A ordem de seleção é `--profile` → `DOKPLOY_PROFILE` → par `DOKPLOY_URL` e `DOKPLOY_API_KEY` (ou `DOKPLOY_AUTH_TOKEN`) → perfil padrão. Um perfil escolhido por nome ignora URL e chave do ambiente com aviso no stderr. Se o nome não existir, o comando encerra e mostra os perfis disponíveis.
 
-Use `--set-default` ao salvar se quiser escolher um padrão. Sem nome, `auth` salva no perfil `default` e o seleciona como padrão se ainda não houver um. O `config.json` antigo continua disponível como `default` e só migra ao salvar com `auth`. A listagem mostra nomes, URLs e fontes das chaves.
+Use `--set-default` ao salvar se quiser escolher um padrão. Sem nome, `auth` salva no perfil `default` e o seleciona como padrão se ainda não houver um. A listagem mostra nomes, URLs e fontes das chaves.
+
+O caminho do arquivo de configuração segue esta ordem:
+
+1. `$DOKPLOY_CONFIG`, com o caminho completo do arquivo.
+2. `$XDG_CONFIG_HOME/dokploy/config.json`.
+3. `~/.config/dokploy/config.json`.
+
+Se o arquivo nesse local ainda não existir, a CLI lê o `config.json` da pasta do pacote, quando disponível. Uma configuração antiga de URL e chave únicas aparece como perfil `default`. O próximo `auth` salva os perfis no novo local e preserva o arquivo antigo. A CLI cria as pastas necessárias com permissão `0700` e grava o arquivo com `0600`.
 
 ## Usage
 

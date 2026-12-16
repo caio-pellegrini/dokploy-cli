@@ -22,6 +22,7 @@ let stored: unknown;
 let dotenv: string | undefined;
 
 beforeEach(() => {
+	vi.stubEnv("DOKPLOY_CONFIG", "fixture/config.json");
 	for (const key of [
 		"DOKPLOY_PROFILE",
 		"DOKPLOY_URL",
